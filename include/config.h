@@ -1,0 +1,22 @@
+#pragma once
+
+#include <Arduino.h>
+
+#include "secrets.h"
+
+static constexpr int I2C_SDA_PIN = 8;
+static constexpr int I2C_SCL_PIN = 9;
+static constexpr uint32_t I2C_FREQUENCY = 100000;
+
+static constexpr uint32_t SAMPLE_INTERVAL_MS = 1000;
+static constexpr uint32_t LOG_INTERVAL_MS = 60000;
+
+static constexpr float PRESSURE_FACTOR = 1.01119f;
+
+static constexpr char HISTORY_FILE[] = "/history.csv";
+
+static constexpr uint32_t WIFI_RETRY_INTERVAL_MS = 15000;
+
+static constexpr char NTP_SERVER_1[] = "pool.ntp.org";
+static constexpr char NTP_SERVER_2[] = "time.google.com";
+static constexpr char TIMEZONE[] = "BRT3";

@@ -1,0 +1,462 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#101820" />
+    <title>Barômetro</title>
+
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #101820;
+        --panel: #192631;
+        --text: #edf4f8;
+        --muted: #9fb0bd;
+        --accent: #48c6d9;
+        --line: #304451;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font-family: system-ui, sans-serif;
+      }
+
+      main {
+        max-width: 1050px;
+        margin: auto;
+        padding: 24px;
+      }
+
+      header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+
+      h1 {
+        font-size: 1.4rem;
+        margin: 0;
+      }
+
+      small,
+      .muted {
+        color: var(--muted);
+      }
+
+      .cards {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+        gap: 14px;
+        margin: 22px 0;
+      }
+
+      .card,
+      .panel {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 18px;
+      }
+
+      .label {
+        color: var(--muted);
+        font-size: 0.85rem;
+      }
+
+      .value {
+        font-size: 2.1rem;
+        font-weight: 650;
+        margin-top: 8px;
+      }
+
+      .unit {
+        font-size: 1rem;
+        color: var(--muted);
+        font-weight: 400;
+      }
+
+      .trend {
+        font-size: 1.3rem;
+        margin-top: 12px;
+      }
+
+      .toolbar {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        flex-wrap: wrap;
+        margin-bottom: 14px;
+      }
+
+      button,
+      a {
+        background: #263b49;
+        color: var(--text);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 8px 12px;
+        text-decoration: none;
+        cursor: pointer;
+      }
+
+      button.active {
+        background: #176779;
+        border-color: var(--accent);
+      }
+
+      canvas {
+        width: 100%;
+        height: 300px;
+        display: block;
+      }
+
+      .table-wrap {
+        overflow-x: auto;
+        margin-top: 18px;
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.9rem;
+        white-space: nowrap;
+        margin-top: 10px;
+      }
+
+      th,
+      td {
+        padding: 11px 14px;
+        border-bottom: 1px solid var(--line);
+        text-align: right;
+      }
+
+      th {
+        color: var(--muted);
+        font-weight: 600;
+      }
+
+      th:first-child,
+      td:first-child {
+        text-align: left;
+      }
+
+      tbody tr:hover {
+        background: #263b49;
+      }
+
+      .empty-row {
+        color: var(--muted);
+        text-align: center !important;
+        padding: 22px;
+      }
+
+      footer {
+        margin-top: 18px;
+        color: var(--muted);
+        font-size: 0.82rem;
+      }
+
+      @media (max-width: 600px) {
+        main {
+          padding: 15px;
+        }
+
+        .value {
+          font-size: 1.8rem;
+        }
+
+        .panel {
+          padding: 12px;
+        }
+
+        th,
+        td {
+          padding: 9px 10px;
+        }
+      }
+    </style>
+  </head>
+
+  <body>
+    <main>
+      <header>
+        <div>
+          <h1>Barômetro</h1>
+          <small>ESP32-S3 + BMP280</small>
+        </div>
+
+        <div id="status">Conectando...</div>
+      </header>
+
+      <section class="cards">
+        <div class="card">
+          <div class="label">Pressão atmosférica</div>
+          <div class="value" id="pressure">— <span class="unit">hPa</span></div>
+        </div>
+
+        <div class="card">
+          <div class="label">Temperatura</div>
+          <div class="value" id="temperature">
+            — <span class="unit">°C</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="label">Tendência barométrica</div>
+          <div class="trend" id="trend">—</div>
+          <small id="trendRate">Aguardando histórico</small>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="toolbar">
+          <strong>Histórico</strong>
+          <span style="flex: 1"></span>
+
+          <button data-hours="1">1 h</button>
+          <button data-hours="3">3 h</button>
+          <button data-hours="6">6 h</button>
+          <button data-hours="12">12 h</button>
+          <button data-hours="24" class="active">24 h</button>
+
+          <a href="/history.csv">Baixar CSV</a>
+        </div>
+
+        <canvas id="chart" width="1000" height="300"></canvas>
+
+        <small id="chartInfo">Carregando medições...</small>
+
+        <div class="table-wrap">
+          <strong>Últimos registros</strong>
+
+          <table>
+            <thead>
+              <tr>
+                <th>Data / hora</th>
+                <th>Pressão (hPa)</th>
+                <th>Temperatura (°C)</th>
+              </tr>
+            </thead>
+            <tbody id="historyTable">
+              <tr>
+                <td colspan="3" class="empty-row">Carregando registros...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <footer id="updated">Atualização automática a cada 10 segundos.</footer>
+    </main>
+
+    <script>
+      let selectedHours = 24;
+      let historyData = [];
+
+      const $ = (id) => document.getElementById(id);
+
+      function renderHistoryTable() {
+        const tbody = $('historyTable');
+
+        const records = [...historyData]
+          .sort((a, b) => b.timestamp - a.timestamp)
+          .slice(0, 20);
+
+        if (!records.length) {
+          tbody.innerHTML = `
+      <tr>
+        <td colspan="3" class="empty-row">
+          Nenhum registro disponível neste período.
+        </td>
+      </tr>
+    `;
+          return;
+        }
+
+        tbody.innerHTML = records
+          .map((item) => {
+            const date = new Date(item.timestamp * 1000);
+
+            return `
+      <tr>
+        <td>${date.toLocaleString('pt-BR')}</td>
+        <td>${Number(item.pressure_hpa).toFixed(2)}</td>
+        <td>${Number(item.temperature_c).toFixed(1)}</td>
+      </tr>
+    `;
+          })
+          .join('');
+      }
+
+      async function refreshLatest() {
+        try {
+          const response = await fetch('/api/latest', { cache: 'no-store' });
+
+          const data = await response.json();
+
+          $('pressure').innerHTML =
+            `${data.pressure_hpa ?? '—'} <span class="unit">hPa</span>`;
+
+          $('temperature').innerHTML =
+            `${data.temperature_c ?? '—'} <span class="unit">°C</span>`;
+
+          $('trend').textContent = data.trend || '—';
+
+          $('trendRate').textContent =
+            data.trend_hpa_3h == null
+              ? 'Aguardando histórico'
+              : `${data.trend_hpa_3h} hPa / 3 h`;
+
+          $('status').textContent = data.wifi_connected
+            ? `Online · ${data.ip}`
+            : 'Wi-Fi desconectado';
+
+          $('updated').textContent =
+            'Última atualização: ' +
+            new Date().toLocaleTimeString('pt-BR') +
+            (data.time_synced
+              ? ' · relógio sincronizado'
+              : ' · aguardando NTP');
+        } catch (error) {
+          $('status').textContent = 'Sem comunicação com a placa';
+        }
+      }
+
+      async function refreshHistory() {
+        try {
+          const response = await fetch(`/api/history?hours=${selectedHours}`, {
+            cache: 'no-store',
+          });
+
+          historyData = await response.json();
+
+          drawChart();
+          renderHistoryTable();
+
+          $('chartInfo').textContent =
+            `${historyData.length} registros no período selecionado`;
+        } catch (error) {
+          $('chartInfo').textContent = 'Não foi possível carregar o histórico.';
+        }
+      }
+
+      function drawChart() {
+        const canvas = $('chart');
+        const ctx = canvas.getContext('2d');
+
+        const width = canvas.width;
+        const height = canvas.height;
+
+        ctx.clearRect(0, 0, width, height);
+
+        ctx.font = '13px system-ui';
+        ctx.fillStyle = '#9fb0bd';
+
+        if (!historyData.length) {
+          ctx.fillText('Ainda não há medições gravadas.', 20, 35);
+          return;
+        }
+
+        const values = historyData.map((item) => item.pressure_hpa);
+
+        const min = Math.min(...values) - 0.5;
+        const max = Math.max(...values) + 0.5;
+
+        const left = 65;
+        const right = 18;
+        const top = 18;
+        const bottom = 35;
+
+        const plotWidth = width - left - right;
+        const plotHeight = height - top - bottom;
+
+        ctx.strokeStyle = '#304451';
+        ctx.lineWidth = 1;
+
+        for (let i = 0; i <= 4; i++) {
+          const y = top + (plotHeight * i) / 4;
+
+          ctx.beginPath();
+          ctx.moveTo(left, y);
+          ctx.lineTo(width - right, y);
+          ctx.stroke();
+
+          ctx.fillText((max - ((max - min) * i) / 4).toFixed(1), 8, y + 4);
+        }
+
+        const first = historyData[0].timestamp;
+        const last = historyData[historyData.length - 1].timestamp;
+
+        ctx.strokeStyle = '#48c6d9';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+
+        historyData.forEach((item, index) => {
+          const x =
+            left +
+            (last === first
+              ? 0
+              : ((item.timestamp - first) / (last - first)) * plotWidth);
+
+          const y =
+            top + ((max - item.pressure_hpa) / (max - min)) * plotHeight;
+
+          if (index === 0) {
+            ctx.moveTo(x, y);
+          } else {
+            ctx.lineTo(x, y);
+          }
+        });
+
+        ctx.stroke();
+
+        ctx.fillStyle = '#9fb0bd';
+
+        ctx.fillText(
+          new Date(first * 1000).toLocaleTimeString('pt-BR', {
+            hour: '2-digit',
+            minute: '2-digit',
+          }),
+          left,
+          height - 8,
+        );
+
+        ctx.fillText(
+          new Date(last * 1000).toLocaleTimeString('pt-BR', {
+            hour: '2-digit',
+            minute: '2-digit',
+          }),
+          width - right - 45,
+          height - 8,
+        );
+      }
+
+      document.querySelectorAll('button[data-hours]').forEach((button) => {
+        button.addEventListener('click', () => {
+          selectedHours = Number(button.dataset.hours);
+
+          document.querySelectorAll('button[data-hours]').forEach((item) => {
+            item.classList.toggle('active', item === button);
+          });
+
+          refreshHistory();
+        });
+      });
+
+      refreshLatest();
+      refreshHistory();
+
+      setInterval(refreshLatest, 10000);
+      setInterval(refreshHistory, 60000);
+    </script>
+  </body>
+</html>

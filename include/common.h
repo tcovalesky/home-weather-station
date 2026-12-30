@@ -1,0 +1,36 @@
+#pragma once
+
+#include <Arduino.h>
+#include <time.h>
+
+struct Sample
+{
+    time_t timestamp;
+    float pressure;
+    float temperature;
+};
+
+extern bool sensorReady;
+extern bool fsReady;
+
+extern float pressureHpa;
+extern float temperatureC;
+
+extern String trendText;
+extern float trendRate;
+
+void sensorBegin();
+void sensorUpdate();
+
+void storageBegin();
+void storageAppend();
+void storageAddTrendSample(time_t timestamp, float pressure, float temperature);
+void storageCalculateTrend();
+
+void networkBegin();
+void networkUpdate();
+
+void webserverBegin();
+void webserverUpdate();
+
+bool clockIsValid();
