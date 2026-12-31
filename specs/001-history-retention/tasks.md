@@ -8,5 +8,7 @@
   - Verificação: `python3 tools/seed_history.py` gera 95 dias, e `pio run -t buildfs` monta a imagem.
 - [x] T4: Explicar retenção e testes no README
   - Verificação: leitura; comandos conferidos.
-- [ ] T5: Validar na placa (atende: CA4 a CA7)
+- [x] T5: Continuar medindo durante o download do CSV (atende: CA4)
+  - Verificação: em um download forçado a mais de 2 minutos, o intervalo entre gravações não passa de 2 minutos.
+- [x] T6: Validar na placa (atende: CA4 a CA7)
   - Verificação: roteiro com histórico falso, tempo de carga, download do CSV e cortes de energia.

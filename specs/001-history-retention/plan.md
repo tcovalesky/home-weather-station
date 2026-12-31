@@ -10,17 +10,18 @@ Trocar o CSV único por um arquivo por dia (UTC) em `/history/`, com cerca de 36
 - **Ler só os dias necessários.** A consulta de 24 h abre 2 arquivos (CA6), e a inicialização lê só os 2 últimos dias para a tendência.
 - **Montar `/history.csv` durante o envio.** Um cabeçalho e depois os dias em ordem, sem arquivo temporário (CA7).
 - **Remover o `/history.csv` antigo ao ligar**, como combinado na spec.
+- **Medir e gravar entre os pedaços do CSV enviado.** O envio percorre uma cópia da lista de dias, porque a gravação e a limpeza podem alterá-la no meio. Descartado: servidor assíncrono ou tarefa separada, que exigem dependência nova ou controle de concorrência.
 
 ## Arquivos afetados
 - `include/history_policy.h` (novo): lógica pura de nome do arquivo, dia vencido e dias de uma consulta.
-- `src/storage.cpp`, `src/webserver.cpp`, `include/common.h`, `include/config.h`: gravação, limpeza, leitura e `RETENTION_DAYS = 90`.
+- `src/main.cpp`, `src/storage.cpp`, `src/webserver.cpp`, `include/common.h`, `include/config.h`: gravação, limpeza, leitura e `RETENTION_DAYS = 90`.
 - `test/` e `platformio.ini`: testes no computador, em um ambiente `native`. A placa continua sendo o ambiente padrão.
 - `tools/seed_history.py` (novo): gera histórico falso para testar na placa sem esperar 90 dias.
 - `README.md`: explicar a retenção.
 
 ## Riscos
 - **Dependência nova, só de desenvolvimento:** o PlatformIO baixa a plataforma `native` e o Unity. Aprovar este plano autoriza isso.
-- **Baixar o CSV completo (cerca de 3,3 MB) pausa as medições**, porque o servidor atende uma coisa por vez. Vou medir o tempo na placa.
+- **Baixar o CSV completo (cerca de 3,3 MB) pausava as medições.** Medido na placa: de 10 a 89 s, conforme o Wi-Fi. Por isso o CA4 passou a incluir o download. As outras páginas continuam esperando o download terminar.
 - **Um relógio errado, muito no futuro, apagaria dados válidos.** Aceito, porque a hora vem só do NTP.
 
 ## Como verificar
