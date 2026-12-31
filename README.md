@@ -85,7 +85,7 @@ Para guardar dados por mais tempo, baixe o CSV periodicamente. Versões antigas 
 | `GET /api/history?hours=24` | Histórico em JSON (de 1 a 168 horas, padrão 24)           |
 | `GET /history.csv`       | Download do histórico completo                               |
 
-O histórico só é gravado depois que o relógio sincroniza por NTP. A tendência aparece após pelo menos 30 minutos de registros. A resposta de `/api/history` tem limite de tamanho: em períodos longos, os registros mais recentes podem ficar de fora. Para ter tudo, use o CSV.
+A placa pede a hora pela internet assim que conecta ao Wi-Fi e grava a primeira medição logo em seguida. Ao ligar sem internet depois de uma queda de energia, ela não sabe a hora e não grava nada até recebê-la. A tendência aparece após pelo menos 30 minutos de registros. A resposta de `/api/history` tem limite de tamanho: em períodos longos, os registros mais recentes podem ficar de fora. Para ter tudo, use o CSV.
 
 A página e a API não têm autenticação. Use apenas em uma rede confiável.
 
