@@ -39,4 +39,8 @@ void networkUpdate();
 void webserverBegin();
 void webserverUpdate();
 
+// The board has some plausible time, possibly kept from before a restart.
 bool clockIsValid();
+
+// The time was confirmed by the internet since the last boot.
+bool clockIsConfirmed();
