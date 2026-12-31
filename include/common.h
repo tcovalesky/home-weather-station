@@ -20,6 +20,9 @@ extern float temperatureC;
 extern String trendText;
 extern float trendRate;
 
+// Samples the sensor and records history when due. Call it often.
+void measurementUpdate();
+
 void sensorBegin();
 void sensorUpdate();
 

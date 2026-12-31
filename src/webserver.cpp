@@ -201,7 +201,10 @@ static void handleHistoryCsv()
     server.setContentLength(CONTENT_LENGTH_UNKNOWN);
     server.send(200, "text/csv", "timestamp,pressure_hpa,temperature_c\n");
 
-    for (const long day : storageDays())
+    // Copy: measurementUpdate() may add or remove days during the download.
+    const std::vector<long> days = storageDays();
+
+    for (const long day : days)
     {
         File file = LittleFS.open(storageDayPath(day), "r");
 
@@ -216,6 +219,7 @@ static void handleHistoryCsv()
             }
 
             server.sendContent(buffer, length);
+            measurementUpdate();
         }
 
         if (!server.client().connected())
