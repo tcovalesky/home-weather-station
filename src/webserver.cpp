@@ -11,6 +11,8 @@
 
 static WebServer server(80);
 
+static constexpr size_t HISTORY_JSON_LIMIT = 180000;
+
 static String latestJson()
 {
     String json = "{";
@@ -117,7 +119,7 @@ static bool appendDayJson(
 
         json += "}";
 
-        if (json.length() > 180000)
+        if (json.length() > HISTORY_JSON_LIMIT)
         {
             return false;
         }
@@ -149,7 +151,20 @@ static void handleHistory()
                               ? history::dayOf(cutoff)
                               : storageDays().back() - (hours + 23) / 24;
 
-    String json = "[";
+    // Reserve everything up front: the Arduino String keeps its length in
+    // 16 bits while growing, which corrupts content above 65535 bytes.
+    String json;
+
+    if (!json.reserve(HISTORY_JSON_LIMIT + 256))
+    {
+        server.send(
+            500,
+            "application/json",
+            "{\"error\":\"Memoria insuficiente\"}");
+        return;
+    }
+
+    json = "[";
     bool first = true;
 
     for (const long day : storageDays())
