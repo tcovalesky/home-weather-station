@@ -13,7 +13,12 @@ static constexpr uint32_t LOG_INTERVAL_MS = 60000;
 
 static constexpr float PRESSURE_FACTOR = 1.01119f;
 
-static constexpr char HISTORY_FILE[] = "/history.csv";
+// One CSV file per UTC day, without header.
+static constexpr char HISTORY_DIR[] = "/history";
+static constexpr int RETENTION_DAYS = 90;
+
+// Single-file history written by older versions, removed on boot.
+static constexpr char LEGACY_HISTORY_FILE[] = "/history.csv";
 
 static constexpr uint32_t WIFI_RETRY_INTERVAL_MS = 15000;
 

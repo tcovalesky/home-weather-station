@@ -6,6 +6,7 @@ Estação meteorológica caseira com ESP32-S3 e sensor BMP280. Mede pressão atm
 
 - Leitura de pressão e temperatura a cada segundo
 - Gravação do histórico em CSV a cada minuto, na memória flash (LittleFS)
+- Retenção dos últimos 90 dias, com limpeza automática dos dados mais antigos
 - Tendência barométrica (subindo, estável ou caindo), em hPa por 3 horas
 - Página web com valores atuais, gráfico de pressão, últimos registros e download do CSV
 - Reconexão automática ao Wi-Fi e relógio sincronizado por NTP
@@ -63,10 +64,17 @@ Os ajustes ficam em `include/config.h`:
 | `I2C_SCL_PIN`        | Pino SCL                                  | `9`          |
 | `SAMPLE_INTERVAL_MS` | Intervalo entre leituras                  | `1000`       |
 | `LOG_INTERVAL_MS`    | Intervalo entre gravações no histórico    | `60000`      |
+| `RETENTION_DAYS`     | Dias de histórico mantidos na placa       | `90`         |
 | `PRESSURE_FACTOR`    | Fator multiplicador da pressão lida       | `1.01119`    |
 | `TIMEZONE`           | Fuso horário                              | `BRT3`       |
 
 O `PRESSURE_FACTOR` foi ajustado para a minha instalação. Use `1.0` para ver a leitura original do sensor, ou calcule o seu dividindo a pressão de uma referência confiável pela leitura original.
+
+## Histórico
+
+A placa grava um arquivo por dia (UTC) em `/history/` e apaga os dias que saem da janela de 90 dias. Isso ocupa cerca de um terço da partição de arquivos. Ao aumentar `RETENTION_DAYS` ou reduzir `LOG_INTERVAL_MS`, confira se o histórico ainda cabe: com uma gravação por minuto, são cerca de 40 KB por dia.
+
+Para guardar dados por mais tempo, baixe o CSV periodicamente. Versões antigas usavam um único `/history.csv`, que é apagado ao instalar esta versão.
 
 ## API
 
@@ -80,6 +88,23 @@ O `PRESSURE_FACTOR` foi ajustado para a minha instalação. Use `1.0` para ver a
 O histórico só é gravado depois que o relógio sincroniza por NTP. A tendência aparece após pelo menos 30 minutos de registros. A resposta de `/api/history` tem limite de tamanho: em períodos longos, os registros mais recentes podem ficar de fora. Para ter tudo, use o CSV.
 
 A página e a API não têm autenticação. Use apenas em uma rede confiável.
+
+## Testes
+
+A lógica de retenção é testada no computador, sem a placa:
+
+```sh
+pio test -e native
+```
+
+Para testar na placa com 95 dias de dados falsos (o `uploadfs` apaga o histórico atual):
+
+```sh
+python3 tools/seed_history.py
+pio run -t uploadfs
+```
+
+Depois, apague a pasta `data/history` para não enviá-la de novo.
 
 ## Licença
 

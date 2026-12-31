@@ -5,19 +5,22 @@
 
 #include "config.h"
 #include "common.h"
+#include "history_policy.h"
 
 static constexpr size_t HISTORY_SIZE = 180;
 
-static Sample history[HISTORY_SIZE];
+static Sample samples[HISTORY_SIZE];
 static size_t historyWrite = 0;
 static size_t historyCount = 0;
+
+static history::DayIndex dayIndex;
 
 void storageAddTrendSample(
     time_t timestamp,
     float pressure,
     float temperature)
 {
-    history[historyWrite] = {
+    samples[historyWrite] = {
         timestamp,
         pressure,
         temperature};
@@ -42,10 +45,10 @@ void storageCalculateTrend()
     const size_t oldest =
         (historyWrite + HISTORY_SIZE - historyCount) % HISTORY_SIZE;
 
-    const time_t firstTimestamp = history[oldest].timestamp;
+    const time_t firstTimestamp = samples[oldest].timestamp;
 
     const time_t lastTimestamp =
-        history[(historyWrite + HISTORY_SIZE - 1) % HISTORY_SIZE].timestamp;
+        samples[(historyWrite + HISTORY_SIZE - 1) % HISTORY_SIZE].timestamp;
 
     const double spanHours =
         difftime(lastTimestamp, firstTimestamp) / 3600.0;
@@ -63,7 +66,7 @@ void storageCalculateTrend()
     for (size_t i = 0; i < historyCount; i++)
     {
         const Sample &sample =
-            history[(oldest + i) % HISTORY_SIZE];
+            samples[(oldest + i) % HISTORY_SIZE];
 
         meanX += difftime(sample.timestamp, firstTimestamp) / 3600.0;
         meanY += sample.pressure;
@@ -78,7 +81,7 @@ void storageCalculateTrend()
     for (size_t i = 0; i < historyCount; i++)
     {
         const Sample &sample =
-            history[(oldest + i) % HISTORY_SIZE];
+            samples[(oldest + i) % HISTORY_SIZE];
 
         const double x =
             difftime(sample.timestamp, firstTimestamp) / 3600.0 - meanX;
@@ -111,44 +114,49 @@ void storageCalculateTrend()
     }
 }
 
-void storageBegin()
+const std::vector<long> &storageDays()
 {
-    if (!LittleFS.begin(false, "/littlefs", 10, "littlefs"))
+    return dayIndex.all();
+}
+
+String storageDayPath(long day)
+{
+    char path[32];
+    history::formatDayPath(HISTORY_DIR, day, path, sizeof(path));
+    return String(path);
+}
+
+static void loadDayIndex()
+{
+    dayIndex.clear();
+
+    File dir = LittleFS.open(HISTORY_DIR);
+
+    if (!dir || !dir.isDirectory())
     {
-        fsReady = false;
-        Serial.println("Falha ao montar LittleFS.");
+        Serial.println("Nao foi possivel abrir a pasta do historico.");
         return;
     }
 
-    fsReady = true;
-
-    Serial.printf(
-        "LittleFS: %u bytes totais, %u bytes utilizados.\n",
-        (unsigned)LittleFS.totalBytes(),
-        (unsigned)LittleFS.usedBytes());
-
-    if (!LittleFS.exists(HISTORY_FILE))
+    for (File file = dir.openNextFile(); file; file = dir.openNextFile())
     {
-        File file = LittleFS.open(HISTORY_FILE, "w");
+        long day = 0;
 
-        if (file)
+        if (!file.isDirectory() && history::parseDayFile(file.name(), day))
         {
-            file.println("timestamp,pressure_hpa,temperature_c");
-            file.close();
+            dayIndex.add(day);
         }
     }
+}
 
-    File file = LittleFS.open(HISTORY_FILE, "r");
+static void loadTrendSamples(long day)
+{
+    File file = LittleFS.open(storageDayPath(day), "r");
 
     if (!file)
     {
         Serial.println("Nao foi possivel abrir o historico.");
         return;
-    }
-
-    if (file.available())
-    {
-        file.readStringUntil('\n');
     }
 
     while (file.available())
@@ -186,26 +194,88 @@ void storageBegin()
     }
 
     file.close();
+}
+
+void storageBegin()
+{
+    if (!LittleFS.begin(false, "/littlefs", 10, "littlefs"))
+    {
+        fsReady = false;
+        Serial.println("Falha ao montar LittleFS.");
+        return;
+    }
+
+    fsReady = true;
+
+    if (LittleFS.exists(LEGACY_HISTORY_FILE))
+    {
+        Serial.println(
+            LittleFS.remove(LEGACY_HISTORY_FILE)
+                ? "Historico da versao antiga removido."
+                : "Falha ao remover historico da versao antiga.");
+    }
+
+    if (!LittleFS.exists(HISTORY_DIR) && !LittleFS.mkdir(HISTORY_DIR))
+    {
+        Serial.println("Falha ao criar a pasta do historico.");
+    }
+
+    Serial.printf(
+        "LittleFS: %u bytes totais, %u bytes utilizados.\n",
+        (unsigned)LittleFS.totalBytes(),
+        (unsigned)LittleFS.usedBytes());
+
+    loadDayIndex();
+
+    // The trend uses the last 3 hours, which span at most two files.
+    const std::vector<long> &days = dayIndex.all();
+
+    for (size_t i = days.size() > 2 ? days.size() - 2 : 0; i < days.size(); i++)
+    {
+        loadTrendSamples(days[i]);
+    }
 
     storageCalculateTrend();
 
     Serial.printf(
-        "Historico recuperado: %u registros recentes.\n",
+        "Historico recuperado: %u dias, %u registros recentes.\n",
+        (unsigned)days.size(),
         (unsigned)historyCount);
 }
 
-void storageAppend()
+// Removes at most one file per call, so cleaning never delays measurements.
+static void removeExpiredDay(time_t now)
 {
-    if (
-        !fsReady ||
-        !clockIsValid() ||
-        !isfinite(pressureHpa) ||
-        !isfinite(temperatureC))
+    long day = 0;
+
+    if (!dayIndex.oldestExpired(now, RETENTION_DAYS, day))
     {
         return;
     }
 
-    File file = LittleFS.open(HISTORY_FILE, "a");
+    const String path = storageDayPath(day);
+
+    if (LittleFS.remove(path) || !LittleFS.exists(path))
+    {
+        dayIndex.remove(day);
+        Serial.printf("Historico expirado removido: %s\n", path.c_str());
+    }
+    else
+    {
+        Serial.printf("Falha ao remover %s. Nova tentativa em breve.\n", path.c_str());
+    }
+}
+
+static void appendSample(time_t timestamp)
+{
+    if (!isfinite(pressureHpa) || !isfinite(temperatureC))
+    {
+        return;
+    }
+
+    const long day = history::dayOf(timestamp);
+
+    File file = LittleFS.open(storageDayPath(day), "a");
 
     if (!file)
     {
@@ -213,9 +283,9 @@ void storageAppend()
         return;
     }
 
-    const time_t timestamp = time(nullptr);
+    dayIndex.add(day);
 
-    file.printf(
+    const size_t written = file.printf(
         "%ld,%.2f,%.2f\n",
         (long)timestamp,
         pressureHpa,
@@ -223,10 +293,31 @@ void storageAppend()
 
     file.close();
 
+    if (written == 0)
+    {
+        Serial.println("Falha ao gravar medicao no CSV.");
+        return;
+    }
+
     storageAddTrendSample(
         timestamp,
         pressureHpa,
         temperatureC);
 
     storageCalculateTrend();
+}
+
+void storageAppend()
+{
+    if (!fsReady || !clockIsValid())
+    {
+        return;
+    }
+
+    const time_t now = time(nullptr);
+
+    appendSample(now);
+
+    // Runs even if the write failed, so a full flash can recover.
+    removeExpiredDay(now);
 }

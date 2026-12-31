@@ -7,8 +7,11 @@
 
 #include "config.h"
 #include "common.h"
+#include "history_policy.h"
 
 static WebServer server(80);
+
+static constexpr size_t HISTORY_JSON_LIMIT = 180000;
 
 static String latestJson()
 {
@@ -56,41 +59,19 @@ static String latestJson()
     return json;
 }
 
-static void handleHistory()
+// Appends the records of one day to the JSON array.
+// Returns false when the response size limit is reached.
+static bool appendDayJson(
+    long day,
+    time_t cutoff,
+    String &json,
+    bool &first)
 {
-    if (!fsReady || !LittleFS.exists(HISTORY_FILE))
-    {
-        server.send(200, "application/json", "[]");
-        return;
-    }
-
-    int hours = server.hasArg("hours")
-                    ? server.arg("hours").toInt()
-                    : 24;
-
-    hours = constrain(hours, 1, 168);
-
-    const time_t cutoff = clockIsValid()
-                              ? time(nullptr) - (time_t)hours * 3600
-                              : 0;
-
-    File file = LittleFS.open(HISTORY_FILE, "r");
+    File file = LittleFS.open(storageDayPath(day), "r");
 
     if (!file)
     {
-        server.send(
-            500,
-            "application/json",
-            "{\"error\":\"Falha ao ler historico\"}");
-        return;
-    }
-
-    String json = "[";
-    bool first = true;
-
-    if (file.available())
-    {
-        file.readStringUntil('\n');
+        return true;
     }
 
     while (file.available())
@@ -138,17 +119,116 @@ static void handleHistory()
 
         json += "}";
 
-        if (json.length() > 180000)
+        if (json.length() > HISTORY_JSON_LIMIT)
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+static void handleHistory()
+{
+    if (!fsReady || storageDays().empty())
+    {
+        server.send(200, "application/json", "[]");
+        return;
+    }
+
+    int hours = server.hasArg("hours")
+                    ? server.arg("hours").toInt()
+                    : 24;
+
+    hours = constrain(hours, 1, 168);
+
+    const time_t cutoff = clockIsValid()
+                              ? time(nullptr) - (time_t)hours * 3600
+                              : 0;
+
+    // Without a valid clock, count back from the last recorded day.
+    const long firstDay = cutoff > 0
+                              ? history::dayOf(cutoff)
+                              : storageDays().back() - (hours + 23) / 24;
+
+    // Reserve everything up front: the Arduino String keeps its length in
+    // 16 bits while growing, which corrupts content above 65535 bytes.
+    String json;
+
+    if (!json.reserve(HISTORY_JSON_LIMIT + 256))
+    {
+        server.send(
+            500,
+            "application/json",
+            "{\"error\":\"Memoria insuficiente\"}");
+        return;
+    }
+
+    json = "[";
+    bool first = true;
+
+    for (const long day : storageDays())
+    {
+        if (day >= firstDay && !appendDayJson(day, cutoff, json, first))
         {
             break;
         }
     }
 
-    file.close();
-
     json += "]";
 
     server.send(200, "application/json", json);
+}
+
+// Joins the daily files into a single CSV while sending it.
+static void handleHistoryCsv()
+{
+    if (!fsReady)
+    {
+        server.send(
+            404,
+            "text/plain",
+            "Historico ainda indisponivel.");
+        return;
+    }
+
+    static char buffer[4096];
+
+    server.sendHeader(
+        "Content-Disposition",
+        "attachment; filename=barometer-history.csv");
+
+    server.setContentLength(CONTENT_LENGTH_UNKNOWN);
+    server.send(200, "text/csv", "timestamp,pressure_hpa,temperature_c\n");
+
+    // Copy: measurementUpdate() may add or remove days during the download.
+    const std::vector<long> days = storageDays();
+
+    for (const long day : days)
+    {
+        File file = LittleFS.open(storageDayPath(day), "r");
+
+        while (file && file.available())
+        {
+            const size_t length =
+                file.read((uint8_t *)buffer, sizeof(buffer));
+
+            if (length == 0 || !server.client().connected())
+            {
+                break;
+            }
+
+            server.sendContent(buffer, length);
+            measurementUpdate();
+        }
+
+        if (!server.client().connected())
+        {
+            return;
+        }
+    }
+
+    server.sendContent("");
 }
 
 void webserverBegin()
@@ -181,27 +261,7 @@ void webserverBegin()
 
     server.on("/api/history", HTTP_GET, handleHistory);
 
-    server.on("/history.csv", HTTP_GET, []()
-              {
-        if (!fsReady || !LittleFS.exists(HISTORY_FILE)) {
-            server.send(
-                404,
-                "text/plain",
-                "Historico ainda indisponivel."
-            );
-            return;
-        }
-
-        File file = LittleFS.open(HISTORY_FILE, "r");
-
-        server.sendHeader(
-            "Content-Disposition",
-            "attachment; filename=barometer-history.csv"
-        );
-
-        server.streamFile(file, "text/csv");
-
-        file.close(); });
+    server.on("/history.csv", HTTP_GET, handleHistoryCsv);
 
     server.onNotFound([]()
                       { server.send(

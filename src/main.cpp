@@ -59,11 +59,9 @@ void setup()
     sensorUpdate();
 }
 
-void loop()
+void measurementUpdate()
 {
     const uint32_t now = millis();
-
-    networkUpdate();
 
     if (now - lastSample >= SAMPLE_INTERVAL_MS)
     {
@@ -76,7 +74,12 @@ void loop()
         lastLog = now;
         storageAppend();
     }
+}
 
+void loop()
+{
+    networkUpdate();
+    measurementUpdate();
     webserverUpdate();
 
     delay(2);
