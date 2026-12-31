@@ -2,6 +2,7 @@
 
 #include <Arduino.h>
 #include <time.h>
+#include <vector>
 
 struct Sample
 {
@@ -26,6 +27,8 @@ void storageBegin();
 void storageAppend();
 void storageAddTrendSample(time_t timestamp, float pressure, float temperature);
 void storageCalculateTrend();
+const std::vector<long> &storageDays();
+String storageDayPath(long day);
 
 void networkBegin();
 void networkUpdate();
