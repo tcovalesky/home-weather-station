@@ -24,7 +24,7 @@ static String latestJson()
     json += WiFi.status() == WL_CONNECTED ? "true" : "false";
 
     json += ",\"time_synced\":";
-    json += clockIsValid() ? "true" : "false";
+    json += clockIsConfirmed() ? "true" : "false";
 
     json += ",\"ip\":\"";
     json += WiFi.localIP().toString();

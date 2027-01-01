@@ -4,6 +4,7 @@
 
 #include "config.h"
 #include "common.h"
+#include "clock_policy.h"
 
 bool sensorReady = false;
 bool fsReady = false;
@@ -15,7 +16,10 @@ String trendText = "Estavel";
 float trendRate = 0.0f;
 
 uint32_t lastSample = 0;
-uint32_t lastLog = 0;
+
+static clock_policy::RecordSchedule recordSchedule(
+    LOG_INTERVAL_MS,
+    CLOCK_GRACE_MS);
 
 void setup()
 {
@@ -54,7 +58,6 @@ void setup()
     webserverBegin();
 
     lastSample = millis();
-    lastLog = millis();
 
     sensorUpdate();
 }
@@ -69,9 +72,8 @@ void measurementUpdate()
         sensorUpdate();
     }
 
-    if (now - lastLog >= LOG_INTERVAL_MS)
+    if (recordSchedule.shouldRecord(now, clockIsValid(), clockIsConfirmed()))
     {
-        lastLog = now;
         storageAppend();
     }
 }
